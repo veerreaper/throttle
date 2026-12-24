@@ -17,3 +17,7 @@ Set by to ip (socket address), route (literal path), key or tier. For the latter
 Import Limiter, express or koa from limiter.js. Pass a connected Redis client to new Limiter(client). Register express(limiter, policy, req => req.ip) in Express or koa(limiter, policy, ctx => ctx.ip) in Koa after configuring trusted proxies.
 
 The dashboard and Prometheus /metrics share the private ADMIN_PORT, separate from PORT. The dashboard shows sampled counts and an estimate for the most recent bucket. Top identifiers are process-local pseudonyms. Burst simulation is disabled with an upstream. Never expose the admin port to untrusted users. The proxy forwards only Accept and returns upstream content type. Use a dedicated origin.
+
+Each Redis decision has a one-second application deadline. A late command may still consume quota on the server. Never retry a timed-out decrement blindly.
+
+Run `node benchmarks/processes.js` with REDIS_URL set to a dedicated Redis test instance for the separate-process workload. It launches independent Node processes, tests the same rolling window, compares direct and proxy latency at concurrency 32, then reports the highest observed aggregate throughput among concurrency 8, 32 and 64. It disconnects each Redis client and verifies all three failure policies. This simulates lost connections without shutting down a shared service.

@@ -65,10 +65,20 @@ export class Limiter {
     if (this.redis) {
       try {
         if (!this.redis.isReady) throw Error();
-        return await this.redis.eval(lua, {
-          keys: [key],
-          arguments: [p.mode, String(p.limit), String(p.ms), randomUUID()],
-        });
+        let timer;
+        try {
+          return await Promise.race([
+            this.redis.eval(lua, {
+              keys: [key],
+              arguments: [p.mode, String(p.limit), String(p.ms), randomUUID()],
+            }),
+            new Promise((_, reject) => {
+              timer = setTimeout(() => reject(Error("Redis deadline")), 1000);
+            }),
+          ]);
+        } finally {
+          clearTimeout(timer);
+        }
       } catch {
         if (p.failure === "open") return [1, p.limit, 1, "open"];
         if (p.failure === "closed") return [0, 0, 1000, "closed"];

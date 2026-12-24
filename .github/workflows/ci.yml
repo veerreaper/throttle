@@ -23,3 +23,6 @@ jobs:
       - run: node benchmarks/run.js
         env:
           REDIS_URL: redis://127.0.0.1:6379
+      - run: node benchmarks/processes.js
+        env:
+          REDIS_URL: redis://127.0.0.1:6379
