@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Throttle · Traffic</title>
+  <style>
+    body {
+      background: #0b1010;
+      color: #e8f3eb;
+      max-width: 1040px;
+      margin: auto;
+      padding: 4vw;
+      font: 16px system-ui;
+    }
+    h1 {
+      font: 52px Georgia;
+    }
+    header,
+    main,
+    nav {
+      display: flex;
+      gap: 16px;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    article {
+      background: #131c1b;
+      border: 1px solid #273531;
+      border-radius: 16px;
+      padding: 24px;
+      flex: 1;
+      min-width: 230px;
+    }
+    main {
+      align-items: stretch;
+      margin: 16px 0;
+    }
+    button {
+      background: #bcfc78;
+      border: none;
+      border-radius: 8px;
+      padding: 14px;
+      cursor: pointer;
+      font-weight: bold;
+    }
+    strong {
+      font: 32px monospace;
+      color: #bcfc78;
+    }
+    textarea {
+      box-sizing: border-box;
+      width: 100%;
+      color: inherit;
+      background: #09100e;
+      padding: 16px;
+      border: 1px solid #455653;
+      border-radius: 8px;
+      line-height: 1.6;
+    }
+    #tank {
+      border: 2px solid #59735e;
+      border-radius: 18px;
+      height: 154px;
+      overflow: hidden;
+      display: flex;
+      align-items: end;
+      margin: 16px 0;
+    }
+    #water {
+      background: linear-gradient(#bcfc78, #548a5d);
+      width: 100%;
+      transition: height 0.4s;
+    }
+    svg {
+      display: block;
+      width: 100%;
+      margin: 20px 0;
+    }
+    small {
+      color: #b7c6bf;
+    }
+    #bad {
+      color: #ffac84;
+    }
+  </style>
+  <header>
+    <h1>Throttle</h1>
+    <button id="burst">Simulate 30 requests</button>
+  </header>
+  <article>
+    <nav>
+      <strong id="rate">—</strong><span id="good"></span><span id="bad"></span>
+    </nav>
+    <svg
+      viewBox="0 0 600 110"
+      aria-label="Stacked traffic over the last minute"
+    >
+      <polygon id="blocked" fill="#ffac84" />
+      <polygon id="allowed" fill="#8aca60" /></svg
+    ><small>Last 60 seconds · stacked requests</small>
+  </article>
+  <main>
+    <article>
+      <h2>Last bucket</h2>
+      <div id="tank"><div id="water"></div></div>
+      <span id="level"></span>
+    </article>
+    <article>
+      <h2>Top blocked</h2>
+      <div id="top">No blocks yet</div>
+    </article>
+    <article>
+      <h2>Policy</h2>
+      <textarea aria-label="Policy JSON" id="policy" rows="8"></textarea
+      ><button id="apply">Apply</button>
+    </article>
+  </main>
+  <p role="status" id="status"></p>
+  <script>
+    const el = (id) => document.getElementById(id),
+      historyRows = Array.from({ length: 60 }, () => [0, 0]),
+      trends = {};
+    let last,
+      init = false;
+    async function tick() {
+      try {
+        const d = await (await fetch("/stats")).json(),
+          c = d.counts,
+          p = d.policy;
+        if (!init) {
+          el("policy").value = JSON.stringify(p, null, 2);
+          init = true;
+        }
+        const a = c.allowed - (last || c).allowed,
+          b = c.blocked - (last || c).blocked;
+        last = c;
+        historyRows.push([a, a + b]);
+        historyRows.shift();
+        const max = Math.max(1, ...historyRows.map((r) => r[1]));
+        for (const [i, id] of ["allowed", "blocked"].entries())
+          el(id).setAttribute(
+            "points",
+            "0,110 " +
+              historyRows
+                .map(
+                  (r, j) => (j * 600) / 59 + "," + (110 - (100 * r[i]) / max),
+                )
+                .join(" ") +
+              " 600,110",
+          );
+        el("good").textContent = c.allowed + " allowed";
+        el("bad").textContent = c.blocked + " blocked";
+        el("rate").textContent = a + b + " req/s";
+        const value = d.last
+          ? Math.min(
+              p.limit,
+              d.remaining +
+                (["leaky", "token"].includes(p.mode)
+                  ? ((Date.now() - d.last) * p.limit) / p.ms
+                  : 0),
+            )
+          : p.limit;
+        el("water").style.height = (value / p.limit) * 100 + "%";
+        el("level").textContent =
+          p.mode + " · " + Math.floor(value) + " / " + p.limit;
+        if (d.top.length)
+          el("top").replaceChildren(
+            ...d.top.map(([key, n]) => {
+              const row = document.createElement("p"),
+                v = (trends[key] ??= { n: 0, s: "" });
+              v.s = (v.s + "▁▂▃▄▅▆▇█"[Math.min(7, n - v.n)]).slice(-12);
+              v.n = n;
+              row.textContent = key + " · " + n + " " + v.s;
+              return row;
+            }),
+          );
+      } catch {
+        el("status").textContent = "Dashboard disconnected";
+      }
+    }
+    async function post(path, body) {
+      try {
+        const r = await fetch("/" + path, {
+          method: "POST",
+          headers: { "X-Dashboard": "1" },
+          body,
+        });
+        el("status").textContent = r.ok
+          ? "Done"
+          : "Disabled or invalid policy. Check server settings.";
+      } catch {
+        el("status").textContent = "Connection failed";
+      }
+    }
+    el("policy").oninput = () => {
+      try {
+        const p = JSON.parse(el("policy").value);
+        if (!(p.limit > 0 && p.ms >= 100)) throw Error();
+        el("status").textContent = "Valid JSON · server checks policy on apply";
+      } catch {
+        el("status").textContent = "Check JSON, limit and duration";
+      }
+    };
+    el("apply").onclick = () => post("policy", el("policy").value);
+    el("burst").onclick = () => post("burst");
+    tick();
+    setInterval(tick, 1000);
+  </script>
+</html>

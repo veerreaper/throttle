@@ -1,0 +1,1 @@
+{ "mode": "token", "limit": 10, "ms": 5000, "failure": "closed", "by": "ip" }
