@@ -1,5 +1,8 @@
 # Throttle
 
+![throttle local demo](docs/demo.gif)
+
+
 [![CI](https://github.com/veerreaper/throttle/actions/workflows/ci.yml/badge.svg)](https://github.com/veerreaper/throttle/actions/workflows/ci.yml)
 
 A Node gateway and middleware library with Redis-coordinated limits and a live local dashboard.
