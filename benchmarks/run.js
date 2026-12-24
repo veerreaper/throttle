@@ -43,7 +43,8 @@ async function burst(urls, n) {
 }
 const upstream = createServer((req, res) => res.end("ok"));
 const target = await start(upstream);
-const baseline = await burst([target], 1000);
+await burst([target], 1000);
+const baseline = await burst([target], 10000);
 console.log("baseline", baseline);
 try {
   for (const size of [1, 2, 3, 4, 5]) {
@@ -80,9 +81,10 @@ try {
       }
       const accuracy = await burst(urls, 500);
       assert.equal(accuracy.accepted, 100);
-      p.limit = 5000;
-      const speed = await burst(urls, 1000);
-      assert.equal(speed.accepted, 1000);
+      p.limit = 20000;
+      await burst(urls, 1000);
+      const speed = await burst(urls, 10000);
+      assert.equal(speed.accepted, 10000);
       console.log(
         [
           size,
