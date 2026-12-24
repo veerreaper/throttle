@@ -51,3 +51,17 @@ Local development release. Loopback listeners, one policy per instance, trusted 
 |3|100|2791|5.69|9.03|
 |4|100|2807|5.67|9.35|
 |5|100|2761|5.97|9.90|
+
+### Independent processes
+
+[CI run 51546038284](https://github.com/veerreaper/throttle/actions/runs/51546038284) used Linux, Node 24.24.0, Redis 7.4.2 and an AMD EPYC 9V45. Run `node benchmarks/processes.js` with REDIS_URL pointing to an isolated test database. Each process has a separate Redis connection. The direct baseline measured 1.68 ms p50 and 10.38 ms p99. Each test shared one 100-request rolling limit across all processes, then exercised closed, open and local behavior after disconnect.
+
+|Processes|Admitted of 500|Req/s at concurrency 32|Peak observed req/s|Added p50 ms|Added p99 ms|
+|---:|---:|---:|---:|---:|---:|
+|1|100|8460|8872|1.39|6.83|
+|2|100|7878|8953|1.36|5.82|
+|3|100|7724|8119|1.69|6.35|
+|4|100|6480|7171|2.53|7.47|
+|5|100|6023|7089|2.76|13.01|
+
+Peaks are aggregate across processes for concurrency 8, 32 and 64. The five-process case delivered lower throughput and higher tail latency on this single runner. The run does not isolate CPU contention from network, Redis or load-generator effects.
